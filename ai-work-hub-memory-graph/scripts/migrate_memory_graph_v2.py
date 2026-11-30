@@ -19,6 +19,7 @@ from memory_graph_lib import (
     file_hash,
     find_project_dir,
     infer_state,
+    load_config,
     parse_markdown,
     project_card_name,
     replace_card_header,
@@ -81,7 +82,12 @@ def normalize_sparse_layout(
             memory_root / "06_人物卡片",
         ),
     ]
+    people = load_config(memory_root)["person_cards_enabled"]
     for source, destination in moves:
+        if destination.name == "06_人物卡片" and not people:
+            if source.exists():
+                raise ValueError(f"Review legacy person cards before continuing: {source}")
+            continue
         action = move_path(source, destination, dry_run)
         if action:
             actions.append(action)
@@ -91,6 +97,8 @@ def normalize_sparse_layout(
         "08_人物卡片/": "06_人物卡片/",
         "相关赛道/技术观点": "相关赛道/技术主题",
     }
+    if not people:
+        replacements.pop("08_人物卡片/")
     for path in sorted(memory_root.rglob("*.md")):
         text = path.read_text(encoding="utf-8")
         updated = text

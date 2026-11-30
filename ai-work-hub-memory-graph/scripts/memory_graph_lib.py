@@ -22,6 +22,7 @@ SCHEMA_VERSION = 2
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "schema_version": SCHEMA_VERSION,
+    "person_cards_enabled": True,
     "primary_sectors": [
         "AI基础设施与开发者工具",
         "AI原生应用与工作流",
@@ -131,6 +132,10 @@ def load_config(memory_root: Path) -> dict[str, Any]:
     config["relation_types"] = list(dict.fromkeys(
         [*DEFAULT_CONFIG["relation_types"], *config["relation_types"]]
     ))
+    if not isinstance(config["person_cards_enabled"], bool):
+        raise ValueError("person_cards_enabled must be a boolean")
+    if not config["person_cards_enabled"]:
+        config["relation_types"] = [kind for kind in config["relation_types"] if kind != "linked_person"]
     return config
 
 

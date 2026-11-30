@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from memory_graph_lib import DEFAULT_CONFIG, write_json_atomic
+from memory_graph_lib import DEFAULT_CONFIG, load_config, write_json_atomic
 from object_templates import (PROJECT_TEMPLATE, PERSON_TEMPLATE, EVENT_TEMPLATE,
                               SECTOR_TEMPLATE, TECH_TEMPLATE, VALUATION_TEMPLATE, REVIEW_TEMPLATE)
 
@@ -58,7 +58,7 @@ README = """# AI Work Hub Memory Graph
 - 这里保存的是可复用的投资认知，不替代 `项目/` 下的完整尽调材料。
 - `知识来源/` 保存可复用的非项目访谈和主题材料；这里仅接收其重要认知增量，不复制原文。
 - 项目卡片是持续判断的压缩投影；正式判断由项目文件维护。事件卡片只保留具有独立、持久价值的重大事件。
-- 日报/周报全文继续保存在 `自动化归档/`，这里只按价值更新相关项目、赛道、技术、估值、人物或重大事件，不设机械数量上限。
+- 日报/周报全文继续保存在 `自动化归档/`，这里只按价值更新相关项目、赛道、技术、估值或重大事件，人物对象按本地配置启用，不设机械数量上限。
 - 本目录可能包含敏感投资判断，不应上传到 public GitHub。
 - 项目目录是完整事实层，项目状态 JSON 是机器可读真相，项目卡片是压缩视图，JSONL 索引均为可重建缓存。
 - 与项目直接相关的新闻进入项目卡片 `外部动态`，可以说明可能影响，但不得静默改写正式投资判断。
@@ -104,7 +104,10 @@ def main() -> int:
 
     events: list[str] = []
 
+    people = load_config(memory_root)["person_cards_enabled"]
     for directory in DIRS:
+        if directory == "06_人物卡片" and not people:
+            continue
         path = memory_root / directory
         path.mkdir(parents=True, exist_ok=True)
         events.append(f"dir    {path}")
@@ -112,6 +115,8 @@ def main() -> int:
     events.append(f"{write_if_missing(memory_root / 'README.md', README):7} {memory_root / 'README.md'}")
 
     for name in INDEX_FILES:
+        if name == "人物索引.jsonl" and not people:
+            continue
         path = memory_root / "00_索引" / name
         events.append(f"{write_if_missing(path, ''):7} {path}")
 
@@ -123,6 +128,8 @@ def main() -> int:
         "赛道地图模板.md": SECTOR_TEMPLATE,
         "估值锚点模板.md": VALUATION_TEMPLATE,
     }
+    if not people:
+        del templates["人物卡片模板.md"]
     for filename, content in templates.items():
         path = memory_root / "templates" / filename
         events.append(f"{write_if_missing(path, content):7} {path}")

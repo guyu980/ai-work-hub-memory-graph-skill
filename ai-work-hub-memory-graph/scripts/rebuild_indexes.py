@@ -15,6 +15,7 @@ from memory_graph_lib import (
     first_paragraph,
     graph_lock,
     markdown_links,
+    load_config,
     parse_markdown,
     project_card_name,
     resolve_workspace_path,
@@ -289,6 +290,12 @@ def person_records(memory_root: Path) -> list[dict[str, Any]]:
     return records
 
 
+def project_links(section: str) -> list[str]:
+    names = [label for line in section.splitlines() for label, link in markdown_links(line)
+             if "://" not in link and {"01_项目卡片", "项目"}.intersection(Path(link).parts)]
+    return list(dict.fromkeys(names))
+
+
 def sector_records(memory_root: Path) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for path in sorted((memory_root / "02_赛道地图").glob("*.md")):
@@ -306,13 +313,15 @@ def sector_records(memory_root: Path) -> list[dict[str, Any]]:
                 "aliases": split_csv(parsed["fields"].get("别名")),
                 "summary": compact_text(sections.get("当前判断", "")),
                 "strong_signals": compact_entities(
-                    sections.get("强信号", "")
+                    sections.get("变化与后续信号") or sections.get("更新信号") or sections.get("强信号", "")
                 ),
                 "related_projects": section_entities(
                     sections.get("项目入口", "") or sections.get("已看项目", "")
                 ),
                 "counterexamples": section_entities(
-                    sections.get("代表性反例", "")
+                    sections.get("代表性反例") or "\n".join(
+                        line for line in sections.get("机会与反对理由", "").splitlines()
+                        if re.match(r"^- (?:\*\*)?(?:反例|反对理由|反证)[：:]", line.strip()))
                 ),
                 "updated_at": content_date(parsed),
                 "source_path": path.relative_to(memory_root).as_posix(),
@@ -340,9 +349,9 @@ def technical_theme_records(memory_root: Path) -> list[dict[str, Any]]:
                     sections.get("技术路线与关键变量", "")
                 ),
                 "validation_signals": compact_entities(
-                    sections.get("可验证信号", "")
+                    sections.get("会改变判断的新信号") or sections.get("可验证信号", "")
                 ),
-                "related_projects": section_entities(
+                "related_projects": project_links(sections.get("关联对象", "")) or section_entities(
                     sections.get("关联项目与研究", "") or sections.get("相关项目", "")
                 ),
                 "updated_at": content_date(parsed),
@@ -427,8 +436,9 @@ def build_outputs(workspace_root: Path, memory_root: Path) -> dict[str, list[dic
         "技术主题索引.jsonl": technical_theme_records(memory_root),
         "估值索引.jsonl": valuation_records(memory_root),
         "事件索引.jsonl": event_records(memory_root),
-        "人物索引.jsonl": person_records(memory_root),
     }
+    if load_config(memory_root)["person_cards_enabled"]:
+        outputs["人物索引.jsonl"] = person_records(memory_root)
     relations.extend(linked_relations(workspace_root, memory_root, outputs))
     outputs["关系索引.jsonl"] = list({r["relation_id"]: r for r in relations}.values())
     return outputs

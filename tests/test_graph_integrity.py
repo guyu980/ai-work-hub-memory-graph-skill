@@ -51,6 +51,28 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(result["关系索引.jsonl"][0]["relation_type"], "linked_person")
         self.assertEqual(result["技术主题索引.jsonl"][0]["updated_at"], "2026-01-01")
 
+    def test_disabled_people_stay_disabled_across_init_write_and_retrieval(self):
+        self.write("Memory Graph/config/schema-v2.json", '{"person_cards_enabled": false}')
+        scripts = Path(__file__).resolve().parents[1] / "ai-work-hub-memory-graph/scripts"
+        subprocess.run([sys.executable, str(scripts / "init_memory_graph.py"), "--workspace-root",
+                        str(self.root)], check=True, capture_output=True)
+        self.assertFalse((self.graph / "templates/人物卡片模板.md").exists())
+        self.assertFalse((self.graph / "06_人物卡片").exists())
+        self.write("Memory Graph/06_人物卡片/Fixture.md", "# Fixture contributor")
+        self.assertNotIn("人物索引.jsonl", rebuild(self.root, self.graph))
+        self.assertFalse((self.graph / "00_索引/人物索引.jsonl").exists())
+        self.assertEqual(retrieve(self.root, self.graph, "Fixture", 5)["people"], [])
+        with self.assertRaisesRegex(ValueError, "disabled"):
+            target_path(self.graph, "06_人物卡片/New.md")
+
+    def test_current_theme_headings_and_mixed_project_links(self):
+        self.write("Memory Graph/03_技术主题/Test.md",
+                   "# 技术主题｜Test\n## 会改变判断的新信号\n现实需求增长\n"
+                   "## 关联对象\n- [Sample](../01_项目卡片/Sample.md) 和 [Theme](Other.md)")
+        item = build_outputs(self.root, self.graph)["技术主题索引.jsonl"][0]
+        self.assertEqual(item["related_projects"], ["Sample"])
+        self.assertEqual(item["validation_signals"], ["现实需求增长"])
+
     def test_adjacent_links_do_not_merge_destinations(self):
         text = "[A](<../a b.md>); [B](../b.md)及[C](../c%20d.md)补充。 [D](https://example.test/a_(b))"
         self.assertEqual(markdown_links(text), [("A", "../a b.md"), ("B", "../b.md"),

@@ -186,8 +186,13 @@ def main() -> int:
         "技术主题索引.jsonl",
         "估值索引.jsonl",
         "事件索引.jsonl",
-        "人物索引.jsonl",
     ]
+    if config["person_cards_enabled"]:
+        index_names.append("人物索引.jsonl")
+    else:
+        for artifact in ("06_人物卡片", "templates/人物卡片模板.md", "00_索引/人物索引.jsonl"):
+            if (memory_root / artifact).exists():
+                add_error(errors, memory_root / artifact, "disabled person object remains; review before removal")
     indexes: dict[str, list[dict[str, Any]]] = {}
     for name in index_names:
         path = memory_root / "00_索引" / name
