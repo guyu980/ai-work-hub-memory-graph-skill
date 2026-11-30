@@ -7,7 +7,7 @@ import argparse
 import json
 from pathlib import Path
 
-from memory_graph_lib import content_hash, graph_lock, parse_markdown, write_text_atomic
+from memory_graph_lib import content_hash, graph_lock, load_config, parse_markdown, write_text_atomic
 from rebuild_indexes import rebuild
 
 
@@ -19,6 +19,8 @@ def target_path(memory: Path, relative: str) -> Path:
     if (not path.is_relative_to(memory.resolve()) or len(Path(relative).parts) != 2
             or Path(relative).parts[0] not in FOLDERS or path.suffix != ".md"):
         raise ValueError(f"not a graph Markdown object: {relative}")
+    if path.parent.name == "06_人物卡片" and not load_config(memory)["person_cards_enabled"]:
+        raise ValueError("person cards are disabled in this workspace")
     return path
 
 

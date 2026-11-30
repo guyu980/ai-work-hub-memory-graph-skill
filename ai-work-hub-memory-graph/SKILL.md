@@ -47,14 +47,14 @@ Check `updated_at` and `date_basis`: formal project-state date, explicit content
 
 ## Structure And Updating
 
-Six existing layers remain: projects, sectors, technical themes, valuation anchors, events and people. Read [schema.md](references/schema.md) for writing and compatibility.
+Use projects, sectors, technical themes, valuation anchors, events and the locally enabled optional people layer. Read [schema.md](references/schema.md) for writing and compatibility.
 
 - **Project:** business, current projection, decisive variables, reusable lesson and selected external signals. Formal investment decisions stay in the project judgment/state.
 - **Sector:** buyer, value capture, subdirection economics, opportunities/counterarguments and representative project links.
 - **Theme:** mechanism, key variables, supporting/contrary material, commercial implications and signals that would change understanding.
 - **Valuation:** dated observations grouped by instrument and comparable denominator; explain which objects are useful for which business/stage.
 - **Event:** a durable standalone change, not every report item.
-- **Person:** independent industry/research/operating significance, not every founder, employee or meeting participant.
+- **Person (optional):** Check `person_cards_enabled` in `config/schema-v2.json` (default true). When disabled, retain contributions in projects and attributed viewpoints in their original sources or themes. When enabled, use independent industry/research/operating significance, not every founder, employee or meeting participant.
 
 Start with the current view. Organize supporting changes by **assumption/mechanism**, not a daily news chronology. Merge repeated examples, retaining representative dated evidence and links to original detail. Preserve genuinely different evidence and meaningful turning points; do not flatten counterarguments merely to shorten a file.
 

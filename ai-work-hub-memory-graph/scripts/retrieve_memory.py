@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from memory_graph_lib import content_date, graph_lock, parse_markdown, read_jsonl, write_json_atomic
+from memory_graph_lib import content_date, graph_lock, load_config, parse_markdown, read_jsonl, write_json_atomic
 from rebuild_indexes import stable_id
 from output_catalog import search_outputs
 
@@ -167,7 +167,11 @@ def select(records: list[dict[str, Any]], query_tokens: set[str], limit: int,
 
 def graph_records(memory_root: Path) -> dict[str, list[dict[str, Any]]]:
     groups = {}
+    people = load_config(memory_root)["person_cards_enabled"]
     for group, (index_name, folder, kind) in GROUPS.items():
+        if group == "people" and not people:
+            groups[group] = []
+            continue
         records = read_jsonl(memory_root / "00_索引" / index_name)
         by_path = {record.get("source_path", ""): dict(record) for record in records}
         for path in sorted((memory_root / folder).glob("*.md")):

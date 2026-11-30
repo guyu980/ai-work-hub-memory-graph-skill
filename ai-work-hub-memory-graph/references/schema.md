@@ -26,7 +26,7 @@ Keep the existing 01–06 folders. No parallel thesis ledger, Evidence Ledger, s
 | Technical theme | How does this mechanism work and when does it matter? | 当前理解; 技术路线与关键变量; 支持与反对材料; 商业化映射; 关联对象; 会改变判断的新信号; 主要来源 |
 | Valuation | Which observed prices are comparable, on which denominator? | 适用边界; instrument-grouped tables; 使用原则; 本地项目 |
 | Event | Which durable external change affects decisions? | 事件与当前状态; 当前影响; optional 关键转折; 关联对象; 后续信号; 来源 |
-| Person | Why does this person matter beyond one project? | 一句话; 身份与关键贡献; 重要观点与判断价值; 关联对象; 信息边界; 来源 |
+| Person (optional, enabled by default) | Why does this person matter beyond one project? | 一句话; 身份与关键贡献; 重要观点与判断价值; 关联对象; 信息边界; 来源 |
 
 Headings may adapt to the subject; stable meaning matters more than filling a template.
 
