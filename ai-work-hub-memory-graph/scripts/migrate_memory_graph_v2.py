@@ -262,9 +262,12 @@ def migrate_card(
         "当前投资判断",
         default=str(record.get("judgment", "观察")),
     )
-    inferred = infer_state(legacy_status, judgment_display)
+    project_dir = find_project_dir(workspace_root, name, aliases, overrides)
+    archive_root = workspace_root / "项目" / "归档"
+    if not legacy_status and project_dir and project_dir.parent == archive_root:
+        legacy_status = "archived"
+    inferred = infer_state(legacy_status, judgment_display, load_config(memory_root)["project_statuses"])
     structured_labels = {
-        "project_status": "项目状态",
         "process_stage": "流程阶段",
         "investment_decision": "投资判断",
         "recommended_play": "建议打法",
@@ -301,7 +304,6 @@ def migrate_card(
             ]
         )
     )
-    project_dir = find_project_dir(workspace_root, name, aliases, overrides)
     running_judgment = (
         locate_running_judgment(project_dir, name) if project_dir else None
     )
@@ -359,32 +361,35 @@ def migrate_card(
         "migration_status": "migrated" if project_dir else "graph_only",
     }
 
+    if state_path and state_path.exists():
+        existing = json.loads(state_path.read_text(encoding="utf-8"))
+        for key in (
+            "project_status",
+            "intake_mode",
+            "historical_outcome",
+            "review_status",
+            "historical_decision_date",
+            "review_as_of",
+            "process_stage",
+            "investment_decision",
+            "recommended_play",
+            "position_size",
+            "price_view",
+            "confidence",
+            "blocking_gates",
+            "watch_signals",
+        ):
+            if existing.get(key):
+                state[key] = existing[key]
+    state.update(state_overrides.get(name, {}))
+    if project_dir and project_dir.parent in (workspace_root / "项目", archive_root):
+        if (project_dir.parent == archive_root) != (state["project_status"] == "archived"):
+            raise ValueError(f"{name}: reconcile formal status and archive location before migration")
+        if (state["process_stage"] == "archived") != (state["project_status"] == "archived"):
+            raise ValueError(f"{name}: reconcile formal status and process stage before migration")
     if state_path and not dry_run:
         state_path.parent.mkdir(parents=True, exist_ok=True)
-        if state_path.exists():
-            existing = json.loads(state_path.read_text(encoding="utf-8"))
-            for key in (
-                "project_status",
-                "intake_mode",
-                "historical_outcome",
-                "review_status",
-                "historical_decision_date",
-                "review_as_of",
-                "process_stage",
-                "investment_decision",
-                "recommended_play",
-                "position_size",
-                "price_view",
-                "confidence",
-                "blocking_gates",
-                "watch_signals",
-            ):
-                if existing.get(key):
-                    state[key] = existing[key]
-        state.update(state_overrides.get(name, {}))
         write_json_atomic(state_path, state)
-    else:
-        state.update(state_overrides.get(name, {}))
 
     card_state = dict(state)
     card_state["state_path"] = (

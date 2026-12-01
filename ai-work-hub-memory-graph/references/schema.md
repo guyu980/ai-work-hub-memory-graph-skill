@@ -34,6 +34,8 @@ Headings may adapt to the subject; stable meaning matters more than filling a te
 
 The compact synchronized header contains `Schema Version: 2`, project ID, creation/update dates, sector, useful tags/aliases, status, current decision display, state path and source hash. Full source arrays, stage/participation/price enums and transaction calculations stay in state or the project judgment, not repeated in the card header.
 
+Project cards and the generated index copy the formal `project_status` from the state. Its values are `reviewing` (opportunity under review), `portfolio` (current holding or ongoing management), and `archived` (closed). Sync preserves the stored category across recommendations, financing rounds and historical reviews. A legacy `active` is readable until a project review establishes the current relationship. Both `pause` and legacy `observe` can describe waiting within an open project.
+
 The generated index still exposes state enums for machine consumers. Existing v2 state files remain compatible. Sync does not synthesize analysis: refresh the header from finalized state, then reread and prepare the prose batch from the current judgment. A source hash is not proof that prose is current.
 
 Keep business positioning distinct from the latest transaction or fund task. Detailed clauses, budgets, portfolio math and customer-by-customer reconciliations remain in project papers. Sector and valuation pages link current project decisions instead of duplicating their price or participation thresholds.

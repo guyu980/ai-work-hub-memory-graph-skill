@@ -6,7 +6,7 @@ PROJECT_TEMPLATE = """# 项目卡片｜项目名
 - 项目 ID: project:项目名
 - 最近更新:
 - 主赛道:
-- 项目状态: active
+- 项目状态: reviewing
 - 当前投资判断:
 - 状态文件:
 - 同步哈希:

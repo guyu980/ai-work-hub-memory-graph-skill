@@ -32,7 +32,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "基础模型与前沿技术",
         "观察与非核心机会",
     ],
-    "project_statuses": ["active", "archived"],
+    "project_statuses": ["reviewing", "portfolio", "archived", "active"],
     "intake_modes": ["live", "historical_review"],
     "historical_outcomes": [
         "not_applicable",
@@ -129,9 +129,8 @@ def load_config(memory_root: Path) -> dict[str, Any]:
     if config_path.exists():
         loaded = json.loads(config_path.read_text(encoding="utf-8"))
         config.update(loaded)
-    config["relation_types"] = list(dict.fromkeys(
-        [*DEFAULT_CONFIG["relation_types"], *config["relation_types"]]
-    ))
+    for key in ("project_statuses", "relation_types"):
+        config[key] = list(dict.fromkeys([*DEFAULT_CONFIG[key], *config[key]]))
     if not isinstance(config["person_cards_enabled"], bool):
         raise ValueError("person_cards_enabled must be a boolean")
     if not config["person_cards_enabled"]:
@@ -408,12 +407,19 @@ def find_project_dir(
 def infer_state(
     legacy_status: str,
     judgment_display: str,
+    project_statuses: Iterable[str] | None = None,
 ) -> dict[str, str]:
     combined = f"{legacy_status} {judgment_display}".lower()
 
-    project_status = "archived" if any(
-        token in combined for token in ["archived", "归档", "passed"]
-    ) else "active"
+    # Old cards without a formal current relationship retain their legacy
+    # open status until the project owner reviews them.
+    raw_status = legacy_status.strip()
+    allowed = DEFAULT_CONFIG["project_statuses"] if project_statuses is None else project_statuses
+    aliases = {"在看": "reviewing", "在管": "portfolio", "归档": "archived", "已归档": "archived",
+               "passed": "archived"}
+    project_status = raw_status if raw_status in allowed else aliases.get(raw_status.lower(), raw_status.lower())
+    if project_status not in allowed:
+        project_status = "active"
 
     if project_status == "archived":
         process_stage = "archived"
@@ -437,8 +443,10 @@ def infer_state(
         investment_decision = "invest"
     elif any(token in combined for token in ["继续推进", "条件推进"]):
         investment_decision = "continue"
+    elif any(token in combined for token in ["观察", "observe", "watch", "pause"]):
+        investment_decision = "pause"
     else:
-        investment_decision = "observe"
+        investment_decision = "continue"
 
     if any(token in combined for token in ["小额 option", "小额option", "symbolic"]):
         recommended_play = "small_option"

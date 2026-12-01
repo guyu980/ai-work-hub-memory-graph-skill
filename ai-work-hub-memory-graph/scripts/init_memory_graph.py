@@ -11,19 +11,11 @@ from object_templates import (PROJECT_TEMPLATE, PERSON_TEMPLATE, EVENT_TEMPLATE,
                               SECTOR_TEMPLATE, TECH_TEMPLATE, VALUATION_TEMPLATE, REVIEW_TEMPLATE)
 
 
-SECTORS = [
-    "AI基础设施与开发者工具",
-    "AI原生应用与工作流",
-    "具身智能与机器人",
-    "AI硬件与边缘智能",
-    "半导体与硬件基础设施",
-    "基础模型与前沿技术",
-    "观察与非核心机会",
-]
-
+SECTORS = DEFAULT_CONFIG["primary_sectors"]
 VALUATION_SECTORS = [
     sector for sector in SECTORS if sector != "观察与非核心机会"
 ]
+
 
 DIRS = [
     "00_索引",
@@ -104,7 +96,9 @@ def main() -> int:
 
     events: list[str] = []
 
-    people = load_config(memory_root)["person_cards_enabled"]
+    config = load_config(memory_root)
+    sectors = config["primary_sectors"]
+    people = config["person_cards_enabled"]
     for directory in DIRS:
         if directory == "06_人物卡片" and not people:
             continue
@@ -134,11 +128,14 @@ def main() -> int:
         path = memory_root / "templates" / filename
         events.append(f"{write_if_missing(path, content):7} {path}")
 
-    for sector in SECTORS:
-        path = memory_root / "02_赛道地图" / f"{sector}.md"
+    for sector in sectors:
+        filename = sector.replace("%", "%25").replace("/", "%2F").replace("\\", "%5C")
+        path = memory_root / "02_赛道地图" / f"{filename}.md"
         events.append(f"{write_if_missing(path, SECTOR_TEMPLATE.format(sector=sector)):7} {path}")
 
-    for sector in VALUATION_SECTORS:
+    for sector in sectors:
+        if sector not in VALUATION_SECTORS:
+            continue
         path = memory_root / "04_估值锚点" / f"{sector}.md"
         events.append(f"{write_if_missing(path, VALUATION_TEMPLATE.format(sector=sector)):7} {path}")
 
