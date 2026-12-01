@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ai-work-hub-memory-graph/scripts"))
-from memory_graph_lib import content_date, content_hash, graph_lock, markdown_links, parse_markdown, section_entities
+from memory_graph_lib import content_date, content_hash, graph_lock, infer_state, load_config, markdown_links, parse_markdown, section_entities
+from migrate_memory_graph_v2 import migrate_card
 from rebuild_indexes import build_outputs, rebuild
 from retrieve_memory import retrieve
 from sync_project import compact_header, sync
@@ -50,6 +51,16 @@ class GraphTests(unittest.TestCase):
         result = build_outputs(self.root, self.graph)
         self.assertEqual(result["关系索引.jsonl"][0]["relation_type"], "linked_person")
         self.assertEqual(result["技术主题索引.jsonl"][0]["updated_at"], "2026-01-01")
+
+    def test_init_creates_configured_sector_maps_only(self):
+        config = self.write("Memory Graph/config/schema-v2.json", '{"primary_sectors": ["Materials/Ceramics"]}')
+        script = Path(__file__).resolve().parents[1] / "ai-work-hub-memory-graph/scripts/init_memory_graph.py"
+        for _ in range(2):
+            subprocess.run([sys.executable, str(script), "--workspace-root", str(self.root)],
+                           check=True, capture_output=True)
+        self.assertEqual([p.name for p in (self.graph / "02_赛道地图").glob("*.md")], ["Materials%2FCeramics.md"])
+        self.assertEqual(list((self.graph / "04_估值锚点").glob("*.md")), [])
+        self.assertEqual(json.loads(config.read_text())["primary_sectors"], ["Materials/Ceramics"])
 
     def test_disabled_people_stay_disabled_across_init_write_and_retrieval(self):
         self.write("Memory Graph/config/schema-v2.json", '{"person_cards_enabled": false}')
@@ -123,6 +134,37 @@ class GraphTests(unittest.TestCase):
         out, err = proc.communicate(timeout=5)
         self.assertEqual(proc.returncode, 0, err)
         self.assertEqual(out.strip(), "acquired")
+
+    def test_legacy_config_accepts_new_and_existing_statuses(self):
+        config = self.write("Memory Graph/config/schema-v2.json",
+                            '{"project_statuses": ["active", "archived", "custom"]}')
+        supported = load_config(self.graph)["project_statuses"]
+        self.assertEqual(set(supported), {"reviewing", "portfolio", "archived", "active", "custom"})
+        self.assertNotIn("portfolio", config.read_text())
+
+    def test_legacy_migration_does_not_infer_holdings_or_closure_from_judgment(self):
+        for formal_status, text, expected in (
+            ("portfolio", "本轮不投", "portfolio"),
+            ("reviewing", "历史已投，曾归档，现重新评估", "reviewing"),
+            ("active", "历史已投", "active"),
+            ("已归档", "观察", "archived"),
+            ("", "已投，暂不归档", "active"),
+        ):
+            with self.subTest(formal_status=formal_status):
+                self.assertEqual(infer_state(formal_status, text)["project_status"], expected)
+
+    def test_migration_preview_respects_current_state_and_archive_location(self):
+        archived = self.root / "项目/归档/Example/输出文档"
+        archived.mkdir(parents=True)
+        card = self.write("Memory Graph/01_项目卡片/Example.md",
+                          "# 项目卡片｜Example\n\n## 一句话\nHistorical opportunity")
+        args = (card, self.root, self.graph, None, {}, {})
+        preview, _ = migrate_card(*args, dry_run=True)
+        self.assertEqual((preview["project_status"], preview["process_stage"]), ("archived", "archived"))
+        self.assertFalse((archived / "Example_项目状态.json").exists())
+        (archived / "Example_项目状态.json").write_text('{"project_status": "portfolio"}')
+        with self.assertRaisesRegex(ValueError, "archive location"):
+            migrate_card(*args, dry_run=True)
 
     def test_compact_header_keeps_body_not_sources_or_duplicate_decision_fields(self):
         text = compact_header({"schema_version": 2, "name": "Sample", "source_refs": ["long.md"], "judgment_display": "continue"}, "# 项目卡片｜Sample\n\n## 一句话\nUseful thesis", "项目/Sample/state.json")
