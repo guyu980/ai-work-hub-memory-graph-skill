@@ -415,8 +415,11 @@ def infer_state(
     # open status until the project owner reviews them.
     raw_status = legacy_status.strip()
     allowed = DEFAULT_CONFIG["project_statuses"] if project_statuses is None else project_statuses
-    aliases = {"在看": "reviewing", "在管": "portfolio", "归档": "archived", "已归档": "archived",
-               "passed": "archived"}
+    aliases = {
+        "推进中": "reviewing", "在看": "reviewing",
+        "投后": "portfolio", "在管": "portfolio",
+        "归档": "archived", "已归档": "archived", "passed": "archived",
+    }
     project_status = raw_status if raw_status in allowed else aliases.get(raw_status.lower(), raw_status.lower())
     if project_status not in allowed:
         project_status = "active"

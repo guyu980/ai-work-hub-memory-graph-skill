@@ -147,6 +147,10 @@ class GraphTests(unittest.TestCase):
             ("portfolio", "本轮不投", "portfolio"),
             ("reviewing", "历史已投，曾归档，现重新评估", "reviewing"),
             ("active", "历史已投", "active"),
+            ("推进中", "建议投资", "reviewing"),
+            ("在看", "建议投资", "reviewing"),
+            ("投后", "本轮不追加", "portfolio"),
+            ("在管", "本轮不追加", "portfolio"),
             ("已归档", "观察", "archived"),
             ("", "已投，暂不归档", "active"),
         ):
