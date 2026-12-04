@@ -58,6 +58,8 @@ Use projects, sectors, technical themes, valuation anchors, events and the local
 
 Start with the current view. Organize supporting changes by **assumption/mechanism**, not a daily news chronology. Merge repeated examples, retaining representative dated evidence and links to original detail. Preserve genuinely different evidence and meaningful turning points; do not flatten counterarguments merely to shorten a file.
 
+When prior work changes a later question, comparison or model input, cite the source where the change is used. That link documents adoption. When a later observation tests the underlying assumption, compare it with the earlier expectation on the same basis. If they diverge, narrow or retire the claim in its existing object and keep the dated reason. A retelling of the original observation adds no independent evidence.
+
 Project external signals state the affected assumption and whether focused reassessment is useful. At a natural company update, Diligence can absorb selected unresolved questions into its existing todo. News never silently changes status, participation, price or confidence. No reminder is needed when there is no new material implication.
 
 Sector/theme pages link the authoritative project decision; they do not maintain another live portfolio/transaction model. Company-stated valuation/financing is a valid screening input, not an automatic agreement/payment check.
