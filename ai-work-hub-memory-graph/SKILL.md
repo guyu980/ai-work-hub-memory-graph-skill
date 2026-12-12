@@ -31,6 +31,12 @@ Preserve reusable source analysis by default, including “看看/总结”, unl
 
 No fixed cap on important analysis or Graph changes. No new Evidence Ledger, thesis ledger, source-card layer, CRM or proposal queue. Duplicate concerns do not warrant a new paragraph or task.
 
+## Write For The Next Use
+
+Lead with what the speaker or author actually chose, the outcome they saw and the inference worth carrying forward. Preserve their reasoning, concrete details and attribution. For a substantive interview reconstruct the important exchanges in the source note. Put the decisive limitation beside the claim it affects. Drop empty warning, verification and follow-up sections.
+
+A useful handoff changes a later question, estimate or choice. For example a buyer who had to retrain staff at every site suggests splitting deployment cost into reusable setup and site-specific training. Reuse that distinction only where the deployment process is shared. Link the original note at the point of use. Later, compare a real second site with the estimate on the same cost basis. Revise the relevant assumption there, and narrow the theme only if the result travels. Keep a dated report as a historical observation even after the model changes.
+
 ## Retrieve Before Judging
 
 Query the actual decision: company/alias, mechanism, buyer, budget or price denominator. Retrieve a compact combined set, then read the useful source text and dates.
@@ -46,6 +52,8 @@ It uses full entity names/aliases rather than generic-word prefixes. Similar res
 Check `updated_at` and `date_basis`: formal project-state date, explicit content metadata and filename fallbacks do not mean the same thing. A file reorganization does not refresh the facts. Results/one-hop links are relevance, not corroboration; lexical misses require a better query or targeted full-text search, not a claim of absence. Do not rebuild or audit the workspace for a read-only query.
 
 ## Structure And Updating
+
+For an edition-specific request, compare the matching guide label, audience and reporting period. Research marked initialized, draft or in progress stays in the owning folder until completed. Look there directly when resuming unfinished work.
 
 Use projects, sectors, technical themes, valuation anchors, events and the locally enabled optional people layer. Read [schema.md](references/schema.md) for writing and compatibility.
 
@@ -74,7 +82,7 @@ GitHub interest, technical merit and contact value are different judgments. Reus
 
 For project work, finalize the running judgment/state before syncing the card header. For reports, complete the report before writing selected increments. Header/hash synchronization is not semantic freshness.
 
-1. If needed, run `sync_project.py --skip-rebuild`.
+1. After saving the judgment and every referenced source, run `sync_project.py --skip-rebuild` if needed. A missing local reference must be resolved before syncing. For a final project-only check, rerun the same command with `--check` to detect later edits without refreshing the fingerprint or the card.
 2. Read affected files after sync and capture prior hashes with `write_graph.py --snapshot`.
 3. Prepare final Markdown outside active Graph folders and use the plan format in [schema.md](references/schema.md).
 4. Apply via `write_graph.py --plan`: short shared lock, stale-hash rejection and one index rebuild per batch.

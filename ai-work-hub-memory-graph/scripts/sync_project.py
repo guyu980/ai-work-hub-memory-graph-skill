@@ -28,7 +28,8 @@ def compact_header(state: dict[str, Any], text: str, state_path: str) -> str:
     return replace_card_header(text, [(key, fields[key]) for key in COMPACT_FIELDS if key in fields])
 
 
-def sync(workspace: Path, memory: Path, state_path: Path, skip_rebuild: bool = False) -> Path:
+def sync(workspace: Path, memory: Path, state_path: Path, skip_rebuild: bool = False,
+         *, check: bool = False) -> Path:
     workspace, memory, state_path = workspace.resolve(), memory.resolve(), state_path.resolve()
     with graph_lock(memory):
         state = json.loads(state_path.read_text(encoding="utf-8"))
@@ -45,11 +46,26 @@ def sync(workspace: Path, memory: Path, state_path: Path, skip_rebuild: bool = F
             raise ValueError(f"unrecognized card already exists: {card}")
         text = card.read_text(encoding="utf-8") if cards else initial_card_text(state)
         sources = [resolve_workspace_path(workspace, str(ref)) for ref in
-                   [state.get("running_judgment_path", ""), *state.get("source_refs", [])]]
-        state["source_hash"] = file_hash(p for p in sources if p)
+                   [state.get("running_judgment_path", ""), *state.get("source_refs", [])]
+                   if "://" not in str(ref)]
+        missing = [str(p) for p in sources if p and not p.exists()
+                   and (p.suffix or p.parent != workspace)]
+        if missing:
+            raise ValueError("missing local source: " + ", ".join(missing))
+        fingerprint = file_hash(p for p in sources if p)
+        relative = state_path.relative_to(workspace).as_posix()
+        if check:
+            if not cards:
+                raise ValueError(f"missing project card: {name}")
+            if state.get("source_hash") != fingerprint:
+                raise ValueError(f"stale source_hash: {name}. Review the final judgment and sources before syncing.")
+            if compact_header(state, text, relative) != text:
+                raise ValueError(f"stale card header: {name}")
+            return card
+        state["source_hash"] = fingerprint
         state["last_synced_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
         write_json_atomic(state_path, state)
-        write_text_atomic(card, compact_header(state, text, state_path.relative_to(workspace).as_posix()))
+        write_text_atomic(card, compact_header(state, text, relative))
         write_json_atomic(memory / ".system" / "last-sync.json", {
             "schema_version": 2, "action": "sync_project", "project": name,
             "state_path": state_path.relative_to(workspace).as_posix(),
@@ -66,10 +82,18 @@ def main() -> int:
     parser.add_argument("--state", required=True)
     parser.add_argument("--memory-root")
     parser.add_argument("--skip-rebuild", action="store_true")
+    parser.add_argument("--check", action="store_true",
+                        help="Check the final source fingerprint and card header without updating them.")
     args = parser.parse_args()
     workspace = Path(args.workspace_root).expanduser().resolve()
     memory = Path(args.memory_root).expanduser().resolve() if args.memory_root else workspace / "Memory Graph"
-    card = sync(workspace, memory, Path(args.state).expanduser().resolve(), args.skip_rebuild)
+    try:
+        card = sync(workspace, memory, Path(args.state).expanduser().resolve(), args.skip_rebuild, check=args.check)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    if args.check:
+        print(f"Source fingerprint and card header match: {card}")
+        return 0
     print(f"Synced: {card}")
     print("Header sync does not establish that the analytical prose is current; read back the changed sections.")
     return 0

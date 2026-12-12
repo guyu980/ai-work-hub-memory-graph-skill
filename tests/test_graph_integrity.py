@@ -201,6 +201,33 @@ class GraphTests(unittest.TestCase):
         self.assertIn("当前投资判断: continue", card.read_text())
         self.assertEqual(json.loads(state.read_text())["judgment_display"], "continue")
 
+    def test_targeted_check_catches_late_edits_without_repairing_them(self):
+        note = self.write("项目/Example/judgment.md", "# Current view")
+        minutes = self.write("项目/Example/minutes.md", "First reading")
+        state = self.write("项目/Example/state.json", json.dumps({
+            "schema_version": 2, "name": "Example", "project_id": "project:Example",
+            "created_at": "2026-01-01", "updated_at": "2026-01-02", "project_status": "reviewing",
+            "investment_decision": "continue", "judgment_display": "continue", "summary": "Example",
+            "running_judgment_path": "项目/Example/judgment.md",
+            "source_refs": ["项目/Example/minutes.md", "https://example.org/note"]}))
+        card = sync(self.root, self.graph, state)
+        snapshot = (state.read_bytes(), card.read_bytes())
+        self.assertEqual(sync(self.root, self.graph, state, check=True), card)
+        for source in (note, minutes):
+            before = source.read_bytes()
+            source.write_text("Second reading")
+            with self.assertRaisesRegex(ValueError, "stale source_hash"):
+                sync(self.root, self.graph, state, check=True)
+            source.write_bytes(before)
+        minutes.unlink()
+        with self.assertRaisesRegex(ValueError, "missing local source"):
+            sync(self.root, self.graph, state)
+        self.assertEqual((state.read_bytes(), card.read_bytes()), snapshot)
+        minutes.write_text("First reading")
+        card.write_text(card.read_text().replace("当前投资判断: continue", "当前投资判断: pause"))
+        with self.assertRaisesRegex(ValueError, "stale card header"):
+            sync(self.root, self.graph, state, check=True)
+
     def test_validator_detects_stale_index(self):
         topic = self.write("Memory Graph/03_技术主题/Cache.md", "# 技术主题｜Cache\n- 内容截至: 2026-01-01\n\n## 当前理解\nOld understanding")
         rebuild(self.root, self.graph)

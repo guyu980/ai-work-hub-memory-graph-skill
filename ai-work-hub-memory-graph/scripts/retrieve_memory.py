@@ -47,7 +47,26 @@ def identity_names(record: dict[str, Any]) -> list[str]:
     return [str(name).strip() for name in names if str(name).strip()]
 
 
-def document_date(path: Path, parsed: dict[str, Any], kind: str) -> tuple[str, str]:
+def research_state(path: Path) -> dict[str, Any]:
+    for state in sorted(path.parent.glob("*研究状态.json")):
+        if state.is_symlink():
+            continue
+        try:
+            payload = json.loads(state.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        report = payload.get("report")
+        if not isinstance(report, str) or not report:
+            continue
+        for folder in list(state.parents)[:3]:
+            if (folder / report).resolve() == path.resolve():
+                return {**payload, "_base": folder}
+    return {}
+
+
+def document_date(path: Path, parsed: dict[str, Any], kind: str, study=None) -> tuple[str, str]:
     if kind == "project_judgment" and "项目判断与todo" in path.name:
         name = path.name.split("_项目判断与todo", 1)[0]
         state = path.parent / f"{name}_项目状态.json"
@@ -61,14 +80,11 @@ def document_date(path: Path, parsed: dict[str, Any], kind: str) -> tuple[str, s
     if explicit:
         return explicit, "document"
     if kind == "research_report":
-        for state in sorted(path.parent.glob("*研究状态.json")):
-            payload = json.loads(state.read_text(encoding="utf-8"))
-            report = str(payload.get("report", ""))
-            if report and path.resolve() in {(state.parent / report).resolve(), (state.parent.parent / report).resolve()}:
-                value = str(payload.get("research_as_of") or payload.get("research_date") or "")[:10]
-                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-                    date.fromisoformat(value)
-                    return value, "research_state"
+        payload = research_state(path) if study is None else study
+        value = str(payload.get("research_as_of") or payload.get("research_date") or "")[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            date.fromisoformat(value)
+            return value, "research_state"
     match = re.match(r"\d{4}-\d{2}-\d{2}", path.name)
     if match:
         date.fromisoformat(match.group())
@@ -212,9 +228,18 @@ def workspace_notes(workspace: Path, patterns: list[str], kind: str) -> list[dic
                 "source_scope": "workspace_root", "_body": body,
                 "updated_at": "",
             })
-            records[-1]["updated_at"], records[-1]["date_basis"] = document_date(path, parse_markdown(path), kind)
+            study = research_state(path) if kind == "research_report" else {}
+            records[-1]["updated_at"], records[-1]["date_basis"] = document_date(path, parse_markdown(path), kind, study)
             if kind == "knowledge_source":
                 records[-1]["source_id"] = stable_id("source", relative.as_posix())
+            elif kind == "research_report" and (
+                study.get("status") in ("initialized", "draft", "in_progress") or
+                re.search(r"(?m)^> 状态[：:]\s*研究框架，尚未形成结论", body[:1500])
+            ):
+                records[-1]["_draft"] = True
+                reader = study.get("html")
+                if isinstance(reader, str) and reader:
+                    records[-1]["_reader"] = (study["_base"] / reader).resolve()
     return records
 
 
@@ -350,12 +375,13 @@ def retrieve(workspace: Path, memory_root: Path, query: str, limit: int) -> dict
     groups = graph_records(memory_root)
     groups["knowledge_sources"] = workspace_notes(
         workspace, ["知识来源/**/*核心整理.md"], "knowledge_source")
-    groups["research_reports"] = group_report_versions(workspace_notes(
+    research = workspace_notes(
         workspace, [
             "行业研究/*/输出文档/**/*.md",
             "项目/*/输出文档/03_研究与分析/**/*.md",
             "项目/归档/*/输出文档/03_研究与分析/**/*.md",
-        ], "research_report"))
+        ], "research_report")
+    groups["research_reports"] = group_report_versions([r for r in research if not r.get("_draft")])
     groups["project_judgments"] = workspace_notes(workspace, [
         "项目/*/输出文档/*项目判断与todo.md", "项目/归档/*/输出文档/*项目判断与todo.md"], "project_judgment")
     groups["radar_candidates"] = radar_candidates(workspace)
@@ -372,11 +398,15 @@ def retrieve(workspace: Path, memory_root: Path, query: str, limit: int) -> dict
     weights = {t: math.log(1 + len(corpus) / (1 + sum(t in d for d in corpus))) for t in query_tokens}
     selected = {group: select(records, query_tokens, limit, weights) for group, records in groups.items()}
     aliases = {r["name"]: r.get("aliases", []) for r in groups["projects"] if r.get("name")}
-    outputs = search_outputs(workspace, query, aliases=aliases)
+    readers = {r["_reader"] for r in research if r.get("_reader") and r.get("_draft")}
+    outputs = search_outputs(workspace, query, aliases=aliases,
+                             allowed=(lambda path: path not in readers) if readers else None)
     # Research Markdown already participates in editorial version grouping. Keep
     # its established result category and retain separate Office/other formats.
-    research_paths = {record["source_path"] for record in groups["research_reports"]}
-    outputs = [r for r in outputs if r["source_path"] not in research_paths]
+    research_paths = {record["source_path"] for record in research}
+    draft_stems = {Path(r["source_path"]).with_suffix("") for r in research if r.get("_draft")}
+    outputs = [r for r in outputs if r["source_path"] not in research_paths
+               and Path(r["source_path"]).with_suffix("") not in draft_stems]
     for group, kind in (("deliverables", "deliverable"), ("fund_workpapers", "fund_workpaper"),
                         ("project_outputs", "project_output")):
         groups[group] = []
