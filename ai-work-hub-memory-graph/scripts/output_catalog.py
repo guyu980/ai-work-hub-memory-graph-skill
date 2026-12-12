@@ -24,13 +24,20 @@ DATE = re.compile(r"(?<!\d)(20\d\d)[-年]?(\d\d)[-月]?(\d\d)(?:日)?(?!\d)")
 LINK = re.compile(r"\[([^\]\n]+)\]\((?:<([^>\n]+)>|([^()\s]+))\)")
 CURRENT = re.compile(r"当前|現行|现行|最新版|current\b", re.I)
 HISTORICAL = re.compile(r"历史|歷史|旧版|旧稿|上一版|前版|追溯当时|previous\b|historical\b", re.I)
+DOCUMENT_TERMS = str.maketrans("營運預算資報簡場審閱書會議錄決業務權說財劃訂舊歷論簽約項與內",
+                               "营运预算资报简场审阅书会议录决业务权说财划订旧历论签约项与内")
 
 
 def normalized(value):
+    # Search across common document labels while keeping original names for display.
+    value = value.translate(DOCUMENT_TERMS).replace("营运预算", "运营预算")
     value = re.sub(r"第?([一二三四])季[报報]", lambda m: "q" + QUARTERS[m[1]] + " 季报", value.casefold())
     value = re.sub(r"第?([一二三四])季度", lambda m: "q" + QUARTERS[m[1]], value)
     value = re.sub(r"[二〇零一三四五六七八九]{4}(?=年)",
                    lambda m: m[0].translate(str.maketrans("〇零一二三四五六七八九", "00123456789")), value)
+    value = re.sub(r"(?<!\d)(?:(20\d{2})年)?(\d{1,2})月(\d{1,2})[日号]",
+                   lambda m: (m[1] or "") + m[2].zfill(2) + m[3].zfill(2), value)
+    value = re.sub(r"(q[1-4])(?=报告)", r"\1 ", value)
     return re.sub(r"\s+", " ", value).strip()
 
 
@@ -167,10 +174,12 @@ def search_outputs(workspace, query, *, scopes=("projects", "funds"), aliases=No
         body = read_text(body_path) if body_path else ""
         heading = re.search(r"^#\s+(.+)$", body[:6000], re.M)
         title = heading[1].strip() if heading else best.stem
-        identity = normalized(best.stem + " " + title)
+        identity = normalized(" ".join((best.stem, title, label)))
         period = re.search(r"(20\d{2})[年 _-]*q([1-4])", identity)
         if period:
-            location += " 季报 季度报告 quarterly report"
+            location += f" {period[1]}q{period[2]} 季报 季度报告 quarterly report"
+        for stamp in DATE.finditer(location):
+            location += " " + "".join(stamp.groups())
 
         # A mixed entity + purpose may be typed without spaces in Chinese.
         aliases_here = [owner, *aliases.get(owner, [])]
@@ -187,7 +196,8 @@ def search_outputs(workspace, query, *, scopes=("projects", "funds"), aliases=No
             has_topic = any(p not in owner_names and (p in location or p in identity) for p in parts)
             if len(missing) != 1 or not has_owner or not has_topic or not is_formal:
                 continue
-        name_hits = sum(p in identity for p in parts)
+        # Do not reward an older filename just for repeating the owner.
+        name_hits = sum(p in identity or p in aliases_here for p in parts)
         location_hits = sum(p in location for p in parts)
         # Deliverable requests favor owned artifacts. A generic company lookup still favors its judgment.
         requested_artifact = bool(requested or PURPOSE.search(query))

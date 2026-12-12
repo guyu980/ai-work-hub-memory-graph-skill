@@ -60,14 +60,51 @@ class RetrievalTests(unittest.TestCase):
         historical = self.query("示例基金策略 Taylor PPT")["deliverables"]
         self.assertEqual(historical[0]["source_path"], old + ".pptx")
 
+    def test_current_label_matches_mixed_scripts_and_abbreviated_owner(self):
+        base = "基金/示例基金/输出文档/04_正式交付/"
+        preferred = base + "2026-01-05_审阅/示例創業投資_營運預算.docx"
+        earlier = base + "2026-01-02_草案/示例基金_运营预算_草案.docx"
+        deck = base + "2026-01-05_简报/示例創業投資_募資簡報.pptx"
+        for path in (preferred, earlier, deck):
+            self.write(path, "fixture")
+        self.write("基金/资料索引.md", "## 现行文件\n[报审](" + preferred[3:] + ")\n[投资策略](" + deck[3:] + ")")
+        for query in ("示例基金 运营预算 Word", "示例基金營運預算"):
+            self.assertEqual(self.query(query)["deliverables"][0]["source_path"], preferred)
+        self.assertEqual(self.query("示例基金 预算 草案 Word")["deliverables"][0]["source_path"], earlier)
+        dated = self.query("示例基金 1月2日 预算 Word")["deliverables"][0]
+        self.assertEqual((dated["source_path"], dated["unmatched_terms"]), (earlier, []))
+        for query in ("示例基金 募资 PPT", "示例基金 策略 PPT"):
+            self.assertEqual(self.query(query)["deliverables"][0]["source_path"], deck)
+
+    def test_unfinished_study_does_not_hide_completed_edition_or_leak_via_outputs(self):
+        base = "项目/Example/输出文档/03_研究与分析/"
+        old = base + "early.md"
+        self.write(old, "# Quartz research\nQuartz contracts")
+        self.write(base + "new.md", "# Quartz research\nQuartz contracts")
+        self.write(base + "new.html", "Quartz")
+        self.write(base + "new_reader.html", "Quartz")
+        self.write(base + "broken_研究状态.json", "{")
+        self.write(base + "invalid_研究状态.json", "[]")
+        self.write(base + "new_研究状态.json", json.dumps({
+            "report": "输出文档/03_研究与分析/new.md", "status": "initialized",
+            "html": "输出文档/03_研究与分析/new_reader.html"}))
+        self.write("行业研究/Quartz/输出文档/framework.md",
+                   "# Quartz research\n> 状态：研究框架，尚未形成结论。")
+        results = self.query("Quartz", 8)
+        self.assertEqual([r["source_path"] for r in results["research_reports"]], [old])
+        self.assertNotIn("other_versions", results["research_reports"][0])
+        self.assertEqual(self.query("Example new HTML")["project_outputs"], [])
+
     def test_quarterly_word_and_alternate_project_format(self):
         self.write("基金/示例基金/输出文档/04_正式交付/示例二零二六年第三季度管理报告.DOCX", "fixture")
         result = self.query("示例基金 q3 季报 Word")["deliverables"][0]
         self.assertEqual(result["reporting_period"], "2026-Q3")
         self.assertEqual(result["date_basis"], "unknown")
-        for compact in ("示例基金第三季度管理报告", "示例三季报", "示例三季报Word"):
+        for compact in ("示例基金第三季度管理报告", "示例三季报", "示例三季报Word",
+                        "示例基金 2026Q3 word", "示例基金 三季度报告 word"):
             first = self.query(compact)["deliverables"][0]
             self.assertEqual(first["source_path"], result["source_path"])
+            self.assertEqual(first["unmatched_terms"], [])
         base = "项目/归档/Orchid/输出文档/04_正式交付/2026-02-04_review/Investment report"
         self.write(base + ".md", "# Investment report\nSpecific advisor on software.")
         self.write(base + ".pptx", "fixture")

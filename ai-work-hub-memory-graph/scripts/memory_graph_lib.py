@@ -358,7 +358,9 @@ def file_hash(paths: Iterable[Path]) -> str:
         found = True
         digest.update(str(path).encode("utf-8"))
         digest.update(b"\0")
-        digest.update(path.read_bytes())
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
         digest.update(b"\0")
     return digest.hexdigest()[:16] if found else ""
 
