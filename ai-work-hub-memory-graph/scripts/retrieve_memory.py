@@ -163,7 +163,10 @@ def select(records: list[dict[str, Any]], query_tokens: set[str], limit: int,
         if overlap:
             result["match_line"], result["match_excerpt"] = excerpt(body, query_tokens)
             if record.get("type") == "radar_candidate":
-                result.pop("match_line", None)
+                if "section_line" in record:
+                    result["match_line"] += record["section_line"] - 1
+                else:
+                    result.pop("match_line", None)
         ranked.append({"retrieval_score": value, "_version_group": record.get("_version_group"), **result})
     ranked.sort(key=lambda item: str(item.get("source_path", "")))
     ranked.sort(key=lambda item: str(item.get("updated_at", "")), reverse=True)
@@ -292,26 +295,91 @@ def one_hop(groups: dict[str, list[dict[str, Any]]], selected: dict[str, Any],
     return list(unique.values())[:limit]
 
 
+def published_path(workspace: Path, path: Path) -> bool:
+    try:
+        scoped = path.relative_to(workspace)
+        return (path.is_file() and path.resolve() == path
+                and not (SKIP_DIRS | {"运行记录", "备份"}).intersection(scoped.parts)
+                and not any(p.startswith((".", "~")) for p in scoped.parts))
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def product_sections(workspace: Path) -> list[dict[str, Any]]:
+    """Retrieve each dated product discussion where it appeared, including later follow-ups."""
+    records = []
+    for path in sorted(workspace.glob("自动化归档/全球新品雷达/????-??-??_全球新品雷达.md")):
+        if not published_path(workspace, path):
+            continue
+        try:
+            day = date.fromisoformat(path.name[:10]).isoformat()
+            lines = path.read_text(encoding="utf-8-sig").splitlines()
+        except (OSError, ValueError):
+            continue
+        headings = []
+        fenced = ""
+        for n, line in enumerate(lines):
+            marker = re.match(r"^\s*(\x60{3,}|~{3,})", line)
+            if marker:
+                if not fenced:
+                    fenced = marker[1]
+                elif marker[1].startswith(fenced):
+                    fenced = ""
+            if not fenced and re.match(r"^#{2,3}\s+\S", line):
+                headings.append(n)
+        for start, end in zip(headings, headings[1:] + [len(lines)]):
+            title = lines[start].lstrip("# ").strip()
+            content = "\n".join(lines[start:end]).strip()
+            if len(content.splitlines()) < 2 or re.match(r"^(覆盖与去重|运行记录|交付校验|平台覆盖与去重)", title):
+                continue
+            records.append({
+                "type": "radar_candidate", "title": title, "section_line": start + 1,
+                "entry_key": f"{day}#{start + 1}", "updated_at": day,
+                "source_path": path.relative_to(workspace).as_posix(), "source_scope": "workspace_root",
+                "_body": content,
+            })
+    return records
+
+
 def radar_candidates(workspace: Path) -> list[dict[str, Any]]:
     records = {}
     for path in sorted(workspace.glob("自动化归档/**/*projects.json"), reverse=True):
-        if SKIP_DIRS.intersection(path.relative_to(workspace).parts):
+        if not published_path(workspace, path):
             continue
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
         projects = payload.get("projects", []) if isinstance(payload, dict) else payload
+        if not isinstance(projects, list):
+            continue
         for item in projects:
             if not isinstance(item, dict):
                 continue
-            name = str(item.get("repo") or item.get("repository") or item.get("name") or "")
-            if not name or name in records:
+            name = str(item.get("repo") or item.get("repository") or item.get("name") or item.get("display_name") or "")
+            url = str(item.get("url", "")).lower()
+            if "huggingface.co/" in url:
+                fallback = "huggingface"
+            else:
+                fallback = "github" if "github" in path.name.lower() or "github.com/" in url else ""
+            platform = str(item.get("primary_platform") or fallback).casefold()
+            key = (platform, name)
+            if not name or key in records:
                 continue
-            records[name] = {"type": "radar_candidate", "title": name, "entry_key": name,
-                             "aliases": [str(entity.get("name", "")) for entity in item.get("startup_entities", [])
-                                         if isinstance(entity, dict)],
-                             "source_path": path.relative_to(workspace).as_posix(), "source_scope": "workspace_root",
-                             "_body": json.dumps(item, ensure_ascii=False, indent=2),
-                             "updated_at": str(payload.get("generated_at", ""))[:10] if isinstance(payload, dict) else ""}
-    return list(records.values())
+            raw_entities = item.get("startup_entities")
+            aliases = [str(entity["name"]) for entity in (raw_entities if isinstance(raw_entities, list) else [])
+                       if isinstance(entity, dict) and entity.get("name")]
+            display = item.get("display_name")
+            if display and display != name:
+                aliases.append(str(display))
+            records[key] = {
+                "type": "radar_candidate", "title": name, "entry_key": name, "aliases": aliases,
+                "primary_platform": platform,
+                "source_path": path.relative_to(workspace).as_posix(), "source_scope": "workspace_root",
+                "_body": json.dumps(item, ensure_ascii=False, indent=2),
+                "updated_at": str(payload.get("generated_at", ""))[:10] if isinstance(payload, dict) else "",
+            }
+    return list(records.values()) + product_sections(workspace)
 
 
 def sourcing_reviews(workspace: Path) -> list[dict[str, Any]]:
@@ -417,7 +485,8 @@ def retrieve(workspace: Path, memory_root: Path, query: str, limit: int) -> dict
     seen = set()
     for _, _, group, neg_i in ranked:
         item = selected[group][-neg_i]
-        identity = (item.get("source_scope"), item["source_path"], item.get("entry_key"))
+        identity = (item.get("source_scope"), item["source_path"], item.get("entry_key"),
+                    item.get("primary_platform"))
         if identity in seen:
             continue
         seen.add(identity)

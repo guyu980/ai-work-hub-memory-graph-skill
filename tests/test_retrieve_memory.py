@@ -24,6 +24,46 @@ class RetrievalTests(unittest.TestCase):
     def query(self, query, limit=3):
         return retrieve(self.root, self.graph, query, limit)
 
+    def test_decision_stage_and_report_outrank_support_and_screening(self):
+        base = "项目/虚构科技/输出文档/04_正式交付/"
+        correct = base + "2026-01-02_投资决策报告/虚构科技_投資決策報告.pptx"
+        self.write(correct, "fixture")
+        self.write(base + "2026-02-03_投决会/虚构科技_投决会备答.pptx", "support")
+        self.write(base + "2026-02-05_立项报告/虚构科技_立项报告.pptx", "screening")
+        self.write(base + "2026-02-05_立项报告/虚构科技_立项报告.md", "以后继续准备投决报告。")
+        for query in ("虚构科技投决ppt", "虚构科技 投決 PPT", "虚构科技 投资决策报告 ppt"):
+            with self.subTest(query=query):
+                outputs = self.query(query)["deliverables"]
+                self.assertEqual(outputs[0]["source_path"], correct)
+                self.assertFalse(any("立项" in o["source_path"] for o in outputs))
+        self.assertIn("备答", self.query("虚构科技 投决会 备答 ppt")["deliverables"][0]["source_path"])
+
+    def test_radar_platforms_and_malformed_snapshots(self):
+        base = "自动化归档/Radar/"
+        self.write(base + "bad_projects.json", "{")
+        self.write(base + "empty_projects.json", '{"projects":null}')
+        self.write(base + "run_projects.json", json.dumps({"projects": [
+            {"repo": "Mock/Topaz", "primary_platform": "github"},
+            {"repo": "Mock/Topaz", "primary_platform": "huggingface", "display_name": "薄荷示例"}
+        ]}))
+        records = self.query("Topaz")["radar_candidates"]
+        self.assertEqual({r["primary_platform"] for r in records}, {"github", "huggingface"})
+        self.assertEqual(self.query("薄荷示例")["radar_candidates"][0]["primary_platform"], "huggingface")
+
+    def test_product_radar_retains_date_heading_and_exact_line(self):
+        folder = "自动化归档/全球新品雷达/"
+        path = folder + "2026-01-06_全球新品雷达.md"
+        self.write(path, "# 日报\n\n## 首轮\n\n产品 SampleQuartz 启动\n### 另一款\n其他团队\n## 覆盖与去重\nSampleQuartz")
+        self.write(folder + "2026-01-13_全球新品雷达.md", "# 周报\n## 回看\n上周 SampleQuartz 的新价格")
+        self.write(folder + "运行记录/2026-01-20_全球新品雷达.md", "## 测试\nSampleQuartz")
+        rows = self.query("SampleQuartz")["radar_candidates"]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["updated_at"] for r in rows}, {"2026-01-06", "2026-01-13"})
+        first = next(r for r in rows if r["source_path"] == path)
+        self.assertEqual(first["match_line"], 5)
+        self.assertIn("SampleQuartz", first["match_excerpt"])
+        self.assertNotIn("_body", first)
+
     def test_body_only_valuation_and_unindexed_card(self):
         self.write("Memory Graph/04_估值锚点/Software.md", "# Software\n\nQuartzSample financing announced.")
         result = self.query("QuartzSample")["valuation_anchors"]

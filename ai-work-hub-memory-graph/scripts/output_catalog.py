@@ -14,7 +14,7 @@ FORMATS = (".md", ".docx", ".pptx", ".xlsx", ".pdf", ".html", ".txt", ".eml",
 SKIP = {"工作区", "原始资料", "解析文本", "备份", "assets", "backup", "backups", "cache",
         "node_modules", "vendor", "scripts", "templates", "证据", "运行记录", "凭据", "credentials",
         "配置与权限", "源码", "图示", "渲染"}
-PURPOSE = re.compile(r"报告|清单|纪要|访谈|问题|复核|比较|策略|募资|募資|季报|季報|简报|简報|说明书|决议|协议|邮件|预算|模型表|成稿|交付|演示|版本|材料|初稿|讨论稿|ppt|pdf|word|excel|deck|report|memo|strategy|email|budget", re.I)
+PURPOSE = re.compile(r"立项|决策|投决|决策会|报告|清单|纪要|访谈|问题|复核|比较|策略|募资|募資|季报|季報|简报|简報|说明书|决议|协议|邮件|预算|模型表|成稿|交付|演示|版本|材料|初稿|讨论稿|ppt|pdf|word|excel|deck|report|memo|strategy|email|budget", re.I)
 FORM_REQUESTS = {ext[1:]: {ext} for ext in FORMATS}
 FORM_REQUESTS.update({"word": {".doc", ".docx"}, "ppt": {".ppt", ".pptx"},
                       "powerpoint": {".ppt", ".pptx"}, "excel": {".xls", ".xlsx", ".xlsm"},
@@ -31,6 +31,7 @@ DOCUMENT_TERMS = str.maketrans("營運預算資報簡場審閱書會議錄決業
 def normalized(value):
     # Search across common document labels while keeping original names for display.
     value = value.translate(DOCUMENT_TERMS).replace("营运预算", "运营预算")
+    value = re.sub(r"(?:投资决策|投决)(?=报告|会|材料|纪要|书|$|[^\u3400-\u9fff])", "决策", value)
     value = re.sub(r"第?([一二三四])季[报報]", lambda m: "q" + QUARTERS[m[1]] + " 季报", value.casefold())
     value = re.sub(r"第?([一二三四])季度", lambda m: "q" + QUARTERS[m[1]], value)
     value = re.sub(r"[二〇零一三四五六七八九]{4}(?=年)",
@@ -169,6 +170,13 @@ def search_outputs(workspace, query, *, scopes=("projects", "funds"), aliases=No
         package = relative.parts[relative.parts.index("输出文档") + 1:-1]
         label = links.get(best) or next((links[p] for p in paths if p in links), "")
         package_name = " ".join(p for p in package if p != FORMAL)
+        # A later mention of the committee in a screening memo does not establish
+        # an approval-stage document. Keep decision requests at the edition level.
+        edition = normalized(" ".join((best.stem, package_name, label)))
+        if "决策" in query and "立项" not in query and "决策" not in edition:
+            continue
+        if "立项" in query and "决策" not in query and "立项" not in edition:
+            continue
         location = normalized(" ".join([best.stem, owner_names, package_name, label, "正式交付" if is_formal else ""]))
         body_path = next((p for p in paths if p.suffix.lower() in {".md", ".txt"}), None)
         body = read_text(body_path) if body_path else ""
@@ -214,6 +222,12 @@ def search_outputs(workspace, query, *, scopes=("projects", "funds"), aliases=No
                 score += 20
         if len(parts) > 1 and all(p in owner_names or p in identity for p in parts) and requested_artifact:
             score += 35
+        if "决策" in query or "立项" in query:
+            if re.search(r"决策报告|立项报告", identity) and not re.search(r"问答|备答|清单|纪要|附件|提纲", query):
+                score += 45
+            if re.search(r"备答|预演|问题清单|备忘|问答|草稿|初稿|历史版本", identity) and not re.search(
+                    r"备答|预演|问题清单|备忘|问答|草稿|初稿|历史版本", query):
+                score -= 40
         version_date, date_basis = output_date(package, best.name, body)
         body_lines = body.splitlines()
         snippet = max((line for line in body_lines if line.strip() and not line.startswith("#")),
